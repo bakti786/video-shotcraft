@@ -41,25 +41,16 @@ jobs:
               *) args+=("$arg") ;;
             esac
           done
-          exec "$(command -v google-chrome)" "${args[@]}"
+          exec node "$GITHUB_WORKSPACE/.github/scripts/remotion-sandbox-check.mjs" \
+            "$GITHUB_WORKSPACE/output/native" "$(command -v google-chrome)" \
+            --site-per-process "${args[@]}"
           BASH
           chmod 700 "$RUNNER_TEMP/remotion-sandboxed-chrome"
           profile=$(mktemp -d)
           trap 'rm -rf -- "$profile"' EXIT
-          timeout 30 "$RUNNER_TEMP/remotion-sandboxed-chrome" --headless=new --no-first-run --no-proxy-server \
-            --user-data-dir="$profile" --dump-dom chrome://sandbox \
-            > ../output/native/sandbox.html 2> ../output/native/sandbox.stderr
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
-
-          html = Path('../output/native/sandbox.html').read_text()
-          result = re.sub(r'<[^>]+>', ' ', html)
-          if not re.search(r'Seccomp-BPF sandbox\s+Yes\b', result, re.I):
-              raise SystemExit('Chrome did not report an active Seccomp-BPF sandbox')
-          if not re.search(r'(?:PID namespaces|SUID sandbox)\s+Yes\b', result, re.I):
-              raise SystemExit('Chrome did not report an active namespace or SUID sandbox')
-          PY
+          SANDBOX_PREFLIGHT=1 "$RUNNER_TEMP/remotion-sandboxed-chrome" \
+            --headless=new --no-first-run --no-proxy-server --remote-debugging-port=0 \
+            --user-data-dir="$profile" about:blank 2>&1 | tee ../output/native/sandbox.stderr
       - name: Render one frame and benchmark 300 frames
         run: |
           out=../output/native
