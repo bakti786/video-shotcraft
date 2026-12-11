@@ -1,0 +1,149 @@
+name: From Mine to Gold production
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/from-mine-to-gold]
+    paths: ['.github/workflows/from-mine-to-gold.yml', '.github/scripts/*gold*', 'template/**']
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: template
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install template from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Ensure audio preparation and inspection tools are available
+        run: |
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffprobe -version
+      - name: Verify browser sandbox and prepare native renderer
+        run: |
+          mkdir -p ../output/gold-qa
+          chrome=$(command -v google-chrome)
+          test -x /usr/bin/time
+          "$chrome" --version
+          cat > "$RUNNER_TEMP/remotion-sandboxed-chrome" <<'BASH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          # Keep Chrome sandboxing and site isolation enabled.
+          args=()
+          for arg in "$@"; do
+            case "$arg" in
+              --no-sandbox|--disable-setuid-sandbox|--disable-gpu-sandbox|--enable-unsafe-webgpu|--single-process|--no-zygote|--allow-running-insecure-content|--disable-site-isolation-trials|--disable-features=*)
+                continue ;;
+              *) args+=("$arg") ;;
+            esac
+          done
+          exec node "$GITHUB_WORKSPACE/.github/scripts/remotion-sandbox-check.mjs" \
+            "$GITHUB_WORKSPACE/output/gold-qa" "$(command -v google-chrome)" \
+            --site-per-process "${args[@]}"
+          BASH
+          chmod 700 "$RUNNER_TEMP/remotion-sandboxed-chrome"
+          profile=$(mktemp -d)
+          trap 'rm -rf -- "$profile"' EXIT
+          SANDBOX_PREFLIGHT=1 "$RUNNER_TEMP/remotion-sandboxed-chrome" \
+            --headless=new --no-first-run --no-proxy-server --remote-debugging-port=0 \
+            --user-data-dir="$profile" about:blank 2>&1 | tee ../output/gold-qa/sandbox.stderr
+      - name: Record factual source checks
+        run: |
+          out=../output/gold-qa
+          mkdir -p "$out"
+          python3 - <<'PY' | tee "$out/source-checks.txt"
+          from html.parser import HTMLParser
+          from urllib.request import Request, urlopen
+          import re
+
+          class Excerpt(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.fragments = []
+              def handle_data(self, data):
+                  data = ' '.join(data.split())
+                  if 24 < len(data) < 1000 and re.search(r'gold|doré|gravity|crush|refin', data, re.I):
+                      self.fragments.append(data)
+
+          for url in ('https://www.gold.org/gold-supply/gold-mining-lifecycle',
+                      'https://www.ga.gov.au/education/minerals-energy/australian-mineral-facts/gold',
+                      'https://www.lbma.org.uk/publications/responsible-gold-guidance-v9/definitions'):
+              print(url)
+              try:
+                  with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=12) as response:
+                      parser = Excerpt()
+                      parser.feed(response.read().decode(errors='replace'))
+                      print('\n'.join(parser.fragments[:14]))
+              except OSError as error:
+                  print(f'Fetch unavailable: {error}')
+          PY
+      - name: Synthesize narration and original sound design
+        run: |
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/id/id_ID/news_tts/medium
+          model="$RUNNER_TEMP/id_ID-news_tts-medium.onnx"
+          mkdir -p ../output/gold-delivery
+          python3 -m venv "$RUNNER_TEMP/gold-voice"
+          "$RUNNER_TEMP/gold-voice/bin/pip" install --disable-pip-version-check 'piper-tts==1.3.0'
+          curl -fsSL --retry 3 "$base/MODEL_CARD" | tee ../output/gold-qa/piper-model-card.txt
+          curl -fsSL --retry 3 "$base/id_ID-news_tts-medium.onnx" -o "$model"
+          curl -fsSL --retry 3 "$base/id_ID-news_tts-medium.onnx.json" -o "$model.json"
+          "$RUNNER_TEMP/gold-voice/bin/python" ../.github/scripts/prepare-gold-audio.py "$model" ../output/gold-delivery
+      - name: Render film and thumbnail using sandboxed Remotion
+        run: |
+          delivery=../output/gold-delivery
+          qa=../output/gold-qa
+          cli=./node_modules/.bin/remotion
+          common=(--chrome-mode=chrome-for-testing --browser-executable="$RUNNER_TEMP/remotion-sandboxed-chrome" --gl=swiftshader)
+          {
+            nproc
+            free -h
+            df -h /dev/shm .
+          } > "$qa/runner.txt"
+          /usr/bin/time -v -o "$delivery/render-time.txt" "$cli" render src/index.ts FromMineToGold "$delivery/from-mine-to-gold.mp4"             --codec=h264 --audio-codec=aac --concurrency=2 "${common[@]}" 2>&1 | tee "$qa/render.log"
+          /usr/bin/time -v -o "$qa/thumbnail-time.txt" "$cli" still src/index.ts FromMineToGold "$delivery/thumbnail.jpg"             --frame=1755 --image-format=jpeg --props='{"poster":true}' "${common[@]}" 2>&1 | tee "$qa/thumbnail.log"
+      - name: Validate streams and create visual QA
+        run: |
+          delivery=../output/gold-delivery
+          qa=../output/gold-qa
+          python3 ../.github/scripts/check-gold-render.py "$delivery" "$GITHUB_RUN_ID"
+          cp src/gold/{script,storyboard,asset-credits}.md "$delivery/"
+          mv "$delivery"/{ffprobe.json,voice-timing.md,render-time.txt} "$qa/"
+          frames='eq(n,24)+eq(n,95)+eq(n,167)+eq(n,311)+eq(n,391)+eq(n,548)+eq(n,626)+eq(n,769)+eq(n,875)+eq(n,1020)+eq(n,1115)+eq(n,1255)+eq(n,1365)+eq(n,1488)+eq(n,1556)+eq(n,1678)+eq(n,1732)+eq(n,1770)'
+          ffmpeg -hide_banner -loglevel error -i "$delivery/from-mine-to-gold.mp4"             -vf "select='$frames',scale=256:144,tile=3x6" -frames:v 1 -q:v 3 "$qa/contact.jpg"
+          python3 - "$qa/contact.jpg" <<'PY'
+          import base64
+          from pathlib import Path
+          import sys
+          import textwrap
+          for line in textwrap.wrap(base64.b64encode(Path(sys.argv[1]).read_bytes()).decode(), 120):
+              print('GOLDQA ' + line)
+          PY
+          cat "$delivery/render-report.md"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: From-Mine-to-Gold
+          path: output/gold-delivery/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: from-mine-to-gold-qa
+          path: output/gold-qa/
+          if-no-files-found: warn
+          retention-days: 7
