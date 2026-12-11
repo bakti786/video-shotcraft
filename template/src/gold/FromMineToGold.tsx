@@ -93,16 +93,24 @@ function Shot({part, includeArchive}: {part: number; includeArchive: boolean}) {
   const zoom = (insert ? 1.35 : 1.09) + cutProgress * (insert ? .12 : .11);
   const clip = includeArchive ? archival[part as keyof typeof archival] : undefined;
   const showArchive = clip && frame >= clip.from && frame < clip.from + clip.frames;
-  const transitionTime = part === 2 ? elapsed - 4.08 : elapsed - 0.08;
-  const diagram = (part === 2 && transitionTime >= 0) || (part === 6 && transitionTime >= 0 && transitionTime < 3.02);
+  const transitionTime = elapsed - (part === 2 ? 4.08 : part === 5 ? 4.0 : 0.08);
+  const diagram = transitionTime >= 0 && (
+    part === 2 || (part === 5 && transitionTime < 2.9) || (part === 6 && transitionTime < 3.02)
+  );
   const reveal = part === 0 ? interpolate(elapsed, [1.54, 2.43], [0, 100], clamp) : 0;
   return (
     <AbsoluteFill style={{overflow: 'hidden'}}>
-      <Img src={staticFile(`gold/${images[part]}.jpg`)} style={{
-        width: '100%', height: '100%', objectFit: 'cover',
+      <AbsoluteFill style={{
         transform: `translate(${direction * (insert ? 4.2 : -2.5 + cutProgress * 3.5)}%, ${insert ? -4.5 + cutProgress * 2 : 0}%) scale(${zoom})`,
         filter: insert ? 'contrast(1.12) saturate(.94)' : 'contrast(1.08) saturate(.91)',
-      }} />
+      }}>
+        <Img src={staticFile(`gold/${images[part]}.jpg`)} style={{width: '100%', height: '100%', objectFit: 'cover'}} />
+        {part === 6 && elapsed >= 4.6 && <span style={{
+          position: 'absolute', left: '39%', top: '41%', transform: 'rotate(-9deg) skewX(-25deg) scaleY(.76)',
+          color: '#3c250d', opacity: .73, fontSize: 34, fontWeight: 900, letterSpacing: 4,
+          textShadow: '1px 2px #e2a442',
+        }}>999.9</span>}
+      </AbsoluteFill>
       {part === 0 && reveal > 0 && <Img src={staticFile('gold/reveal.jpg')} style={{
         position: 'absolute', width: '100%', height: '100%', objectFit: 'cover',
         clipPath: `inset(0 ${100 - reveal}% 0 0)`, transform: `scale(${1.08 + progress * .10})`,
@@ -118,7 +126,7 @@ function Shot({part, includeArchive}: {part: number; includeArchive: boolean}) {
         position: 'absolute', top: 65, left: 72, color: '#ffefda',
         background: '#12100fdd', padding: '9px 13px', fontSize: 20, letterSpacing: 2.5,
       }}>{clip.label}</div>}
-      {diagram && <MaterialTransform kind={part === 2 ? 'grind' : 'cast'} time={transitionTime} />}
+      {diagram && <MaterialTransform kind={part === 2 ? 'grind' : part === 5 ? 'refine' : 'cast'} time={transitionTime} />}
       <AbsoluteFill style={{
         background: 'radial-gradient(ellipse at 53% 47%,transparent 38%,#070605 100%),linear-gradient(0deg,#080706 0%,transparent 25%)',
         opacity: .71,

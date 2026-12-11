@@ -133,13 +133,16 @@ jobs:
           mv "$delivery"/{ffprobe.json,voice-timing.md,render-time.txt} "$qa/"
           frames='eq(n,24)+eq(n,95)+eq(n,167)+eq(n,311)+eq(n,422)+eq(n,548)+eq(n,626)+eq(n,769)+eq(n,875)+eq(n,1020)+eq(n,1115)+eq(n,1255)+eq(n,1365)+eq(n,1488)+eq(n,1556)+eq(n,1678)+eq(n,1732)+eq(n,1770)'
           ffmpeg -hide_banner -loglevel error -i "$delivery/from-mine-to-gold.mp4"             -vf "select='$frames',scale=256:144,tile=3x6" -frames:v 1 -q:v 3 "$qa/contact.jpg"
-          python3 - "$qa/contact.jpg" <<'PY'
+          ffmpeg -hide_banner -loglevel error -i "$delivery/thumbnail.jpg" \
+            -vf 'scale=480:270' -frames:v 1 -q:v 4 "$qa/thumbnail-proof.jpg"
+          python3 - "$qa/contact.jpg" "$qa/thumbnail-proof.jpg" <<'PY'
           import base64
           from pathlib import Path
           import sys
           import textwrap
-          for line in textwrap.wrap(base64.b64encode(Path(sys.argv[1]).read_bytes()).decode(), 120):
-              print('GOLDQA ' + line)
+          for tag, path in zip(('GOLDQA', 'GOLDTHUMB'), sys.argv[1:], strict=True):
+              for line in textwrap.wrap(base64.b64encode(Path(path).read_bytes()).decode(), 120):
+                  print(f'{tag} {line}')
           PY
           cat "$delivery/render-report.md"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

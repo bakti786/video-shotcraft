@@ -10,4 +10,4 @@
 | SFX, ambience, dan nada latar | Sintesis orisinal melalui kode. Tidak memakai rekaman komersial, plugin berbayar, atau musik pihak ketiga. |
 | Jenama | Layak Punya, penutup tipografis atas arahan pengguna. |
 
-Gambar hasil generasi tidak menggambarkan lokasi tambang tertentu. Tipe mesin, geometri, gerak material, dan kondisi kilang disederhanakan.
+Gambar generatif menggambarkan situasi industri representatif. Tipe mesin, geometri, gerak material, dan kondisi kilang disederhanakan.

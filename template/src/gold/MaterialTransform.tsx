@@ -9,7 +9,7 @@ const grains = Array.from({length: 91}, (_, index) => ({
 }));
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 
-export const MaterialTransform = ({kind, time}: {kind: 'grind' | 'cast'; time: number}) => {
+export const MaterialTransform = ({kind, time}: {kind: 'grind' | 'refine' | 'cast'; time: number}) => {
   const pour = interpolate(time, [0.12, 0.68, 2, 2.4], [0, 1, 1, 0], clamp);
   const fill = interpolate(time, [0.5, 2.31], [0.07, 1], clamp);
   const cool = interpolate(time, [1.75, 2.85], [0, 1], clamp);
@@ -51,6 +51,26 @@ export const MaterialTransform = ({kind, time}: {kind: 'grind' | 'cast'; time: n
               stroke="#aa9279" strokeWidth=".045" opacity={Math.min(1, phase * 12, (1 - phase) * 13)} />;
           })}
         </g>
+      </> : kind === 'refine' ? <>
+        <path d="M490 415 L1242 415 L1440 533 L689 533 Z" fill="#777c79" stroke="#aaa99e" strokeWidth="3" />
+        <path d="M524 431 L1213 431 L1372 517 L688 517 Z" fill="#2e4c4c" stroke="#142326" strokeWidth="3" />
+        {[700, 848, 996, 1144].map((left, i) => {
+          const drop = interpolate(time, [0, .32 + i * .09, 1.34 + i * .09], [-350, -324, 0], clamp);
+          return <g key={left} transform={`translate(${left} ${drop})`}>
+            <path d="M0 22 V177" stroke="#aca99c" strokeWidth="12" />
+            <path d="M-53 172 L23 156 L68 197 L68 466 L-53 466 Z"
+              fill={i % 2 === 1 ? 'url(#barEdge)' : 'url(#steelFace)'} stroke="#b4a384" strokeWidth="3" />
+            <path d="M23 156 L68 197 L68 466" fill="none" stroke={i % 2 === 1 ? '#ebc776' : '#777977'} strokeWidth="5" />
+          </g>;
+        })}
+        <path d="M490 415 L689 533 V764 L490 642 Z" fill="#242b2a" opacity=".98" />
+        <path d="M689 533 H1440 V764 H689 Z" fill="#19312e" opacity=".91" stroke="#737e72" strokeWidth="4" />
+        {grains.slice(0, 42).map(({x, delay, width}, index) => {
+          const phase = (delay + time * (.1 + width * .09)) % 1;
+          return <circle key={index} cx={702 + x * 702} cy={743 - phase * 196}
+            r={1 + width * 4} fill={index % 3 ? '#879d87' : '#f2cf7d'}
+            opacity={Math.sin(phase * Math.PI) * Math.min(.59, time * .42)} />;
+        })}
       </> : <>
         <g transform="translate(0 16)">
           <path d="M477 563 L1256 563 L1480 708 L1480 779 L667 779 L477 649 Z" fill="#151311" stroke="#574735" strokeWidth="3" />
