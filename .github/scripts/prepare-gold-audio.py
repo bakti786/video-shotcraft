@@ -28,15 +28,19 @@ def stamp(second):
 with tempfile.TemporaryDirectory() as directory:
     temporary = Path(directory) / 'cue.wav'
     for i, (start, end, line) in enumerate(cues, 1):
-        subprocess.run([
-            'espeak-ng', '-v', 'id', '-s', '165', '-p', '38',
-            '-w', str(temporary), line.replace('doré', 'dore'),
-        ], check=True)
-        with wave.open(str(temporary), 'rb') as handle:
-            seconds = handle.getnframes() / handle.getframerate()
-        tempo = max(1, seconds / (end - start - 0.055))
-        if tempo > 1.45:
-            raise ValueError(f'Cue {i} needs rewriting: tempo factor {tempo:.3f}')
+        available = end - start - 0.10
+        command = ['espeak-ng', '-v', 'id', '-p', '38', '-z', '-w', str(temporary)]
+        speed = 174
+        for _ in range(3):
+            subprocess.run([*command, '-s', str(speed), line.replace('doré', 'dore')], check=True)
+            with wave.open(str(temporary), 'rb') as handle:
+                seconds = handle.getnframes() / handle.getframerate()
+            if seconds <= available * 1.16:
+                break
+            speed = min(245, math.ceil(speed * seconds / available))
+        tempo = max(1, seconds / available)
+        if tempo > 1.28:
+            raise ValueError(f'Cue {i} exceeds its speech slot at {speed} words per minute')
         pcm = subprocess.check_output([
             'ffmpeg', '-loglevel', 'error', '-i', str(temporary),
             '-af', f'atempo={tempo:.5f}',
