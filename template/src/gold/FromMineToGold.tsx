@@ -1,8 +1,9 @@
 import React from 'react';
-import {AbsoluteFill, Audio, Img, interpolate, random, Sequence, staticFile, useCurrentFrame} from 'remotion';
+import {AbsoluteFill, Audio, Img, OffthreadVideo, interpolate, random, Sequence, staticFile, useCurrentFrame} from 'remotion';
 import cues from './cues.json';
-import {cuts} from './scenes';
+import {MaterialTransform} from './MaterialTransform';
 
+const cuts = [0, 4, 12, 20, 28, 36, 44, 51, 57, 60];
 const images = ['ore', 'mine', 'crusher', 'recovery', 'furnace', 'refinery', 'casting', 'jewelry', 'reveal'];
 const palettes = ['#d4a04f', '#b7a08b', '#b69877', '#f9cf67', '#ff7423', '#b8d9df', '#ffcb58', '#e6c183', '#f2c66d'];
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
@@ -76,7 +77,12 @@ function ProcessMotion({part, elapsed}: {part: number; elapsed: number}) {
   );
 }
 
-function Shot({part}: {part: number}) {
+const archival = {
+  1: {from: 0, frames: 128, file: 'grasberg.mp4', label: 'ARSIP SATELIT · GRASBERG, PAPUA'},
+  2: {from: 32, frames: 90, file: 'quartz-stamp.mp4', label: 'ARSIP · MESIN PENUMBUK KUARSA'},
+} as const;
+
+function Shot({part, includeArchive}: {part: number; includeArchive: boolean}) {
   const frame = useCurrentFrame();
   const elapsed = frame / 30;
   const duration = cuts[part + 1] - cuts[part];
@@ -85,6 +91,10 @@ function Shot({part}: {part: number}) {
   const insert = elapsed > duration * 0.54 && part > 0 && part < 8;
   const cutProgress = insert ? (progress - 0.54) / 0.46 : progress;
   const zoom = (insert ? 1.35 : 1.09) + cutProgress * (insert ? .12 : .11);
+  const clip = includeArchive ? archival[part as keyof typeof archival] : undefined;
+  const showArchive = clip && frame >= clip.from && frame < clip.from + clip.frames;
+  const transitionTime = part === 2 ? elapsed - 4.08 : elapsed - 0.08;
+  const diagram = (part === 2 && transitionTime >= 0) || (part === 6 && transitionTime >= 0 && transitionTime < 3.02);
   const reveal = part === 0 ? interpolate(elapsed, [1.54, 2.43], [0, 100], clamp) : 0;
   return (
     <AbsoluteFill style={{overflow: 'hidden'}}>
@@ -99,6 +109,16 @@ function Shot({part}: {part: number}) {
       }} />}
       <Grain part={part} elapsed={elapsed} />
       <ProcessMotion part={part} elapsed={elapsed} />
+      {clip && <Sequence from={clip.from} durationInFrames={clip.frames}>
+        <OffthreadVideo src={staticFile(`gold/${clip.file}`)} muted style={{
+          width: '100%', height: '100%', objectFit: 'contain', backgroundColor: '#080706',
+        }} />
+      </Sequence>}
+      {showArchive && <div style={{
+        position: 'absolute', top: 65, left: 72, color: '#ffefda',
+        background: '#12100fdd', padding: '9px 13px', fontSize: 20, letterSpacing: 2.5,
+      }}>{clip.label}</div>}
+      {diagram && <MaterialTransform kind={part === 2 ? 'grind' : 'cast'} time={transitionTime} />}
       <AbsoluteFill style={{
         background: 'radial-gradient(ellipse at 53% 47%,transparent 38%,#070605 100%),linear-gradient(0deg,#080706 0%,transparent 25%)',
         opacity: .71,
@@ -111,14 +131,14 @@ function Shot({part}: {part: number}) {
   );
 }
 
-export function FromMineToGold({poster = false}: {poster?: boolean}) {
+export function FromMineToGold({poster = false, includeArchive = false}: {poster?: boolean; includeArchive?: boolean}) {
   const frame = useCurrentFrame();
   const second = frame / 30;
   const caption = cues.find(([from, to]) => second >= Number(from) && second < Number(to))?.[2];
   return (
     <AbsoluteFill style={{backgroundColor: '#100c09', color: '#f6ebd8', fontFamily: 'Arial, sans-serif'}}>
       {cuts.slice(0, -1).map((from, part) => <Sequence key={from} from={from * 30} durationInFrames={(cuts[part + 1] - from) * 30}>
-        <Shot part={part} />
+        <Shot part={part} includeArchive={includeArchive} />
       </Sequence>)}
       {!poster && <Audio src={staticFile('gold/mix.wav')} />}
       {!poster && second < 3.85 && <span style={{

@@ -28,9 +28,9 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Ensure audio preparation and inspection tools are available
         run: |
-          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null || ! command -v espeak-ng >/dev/null; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
+            sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng
           fi
           ffprobe -version
       - name: Verify browser sandbox and prepare native renderer
@@ -93,15 +93,24 @@ jobs:
           PY
       - name: Synthesize narration and original sound design
         run: |
-          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/id/id_ID/news_tts/medium
-          model="$RUNNER_TEMP/id_ID-news_tts-medium.onnx"
           mkdir -p ../output/gold-delivery
-          python3 -m venv "$RUNNER_TEMP/gold-voice"
-          "$RUNNER_TEMP/gold-voice/bin/pip" install --disable-pip-version-check 'piper-tts==1.3.0'
-          curl -fsSL --retry 3 "$base/MODEL_CARD" | tee ../output/gold-qa/piper-model-card.txt
-          curl -fsSL --retry 3 "$base/id_ID-news_tts-medium.onnx" -o "$model"
-          curl -fsSL --retry 3 "$base/id_ID-news_tts-medium.onnx.json" -o "$model.json"
-          "$RUNNER_TEMP/gold-voice/bin/python" ../.github/scripts/prepare-gold-audio.py "$model" ../output/gold-delivery
+          espeak-ng --version
+          python3 ../.github/scripts/prepare-gold-audio.py ../output/gold-delivery
+      - name: Fetch and verify two CC BY archival excerpts
+        run: |
+          agent="VideoShotcraft/1.0 (https://github.com/bakti786/video-shotcraft)"
+          grasberg="$RUNNER_TEMP/grasberg.webm"
+          stamp="$RUNNER_TEMP/stamp.webm"
+          curl --user-agent "$agent" -fsSL --retry 3 \
+            'https://upload.wikimedia.org/wikipedia/commons/9/9d/Google_Timelapse-_Grasberg_Gold_Mine%2C_Papua%2C_Indonesia.webm' -o "$grasberg"
+          curl --user-agent "$agent" -fsSL --retry 3 \
+            'https://upload.wikimedia.org/wikipedia/commons/d/d3/Quartz_stamping_battery_Blacks_Point_MRD.webm' -o "$stamp"
+          printf '5c17b06b384306ba3dc9c9315749906876f7b54b  %s\ndb301e29214ee68d7cd217951463fa95342954cc  %s\n' \
+            "$grasberg" "$stamp" | sha1sum -c -
+          ffmpeg -v error -ss 2 -i "$grasberg" -t 4.5 -an -vf 'scale=1920:-2,fps=30' \
+            -c:v libx264 -pix_fmt yuv420p -movflags +faststart public/gold/grasberg.mp4
+          ffmpeg -v error -ss 0.4 -i "$stamp" -t 3.2 -an -vf 'fps=30' \
+            -c:v libx264 -pix_fmt yuv420p -movflags +faststart public/gold/quartz-stamp.mp4
       - name: Render film and thumbnail using sandboxed Remotion
         run: |
           delivery=../output/gold-delivery
@@ -113,7 +122,7 @@ jobs:
             free -h
             df -h /dev/shm .
           } > "$qa/runner.txt"
-          /usr/bin/time -v -o "$delivery/render-time.txt" "$cli" render src/index.ts FromMineToGold "$delivery/from-mine-to-gold.mp4"             --codec=h264 --audio-codec=aac --concurrency=2 "${common[@]}" 2>&1 | tee "$qa/render.log"
+          /usr/bin/time -v -o "$delivery/render-time.txt" "$cli" render src/index.ts FromMineToGold "$delivery/from-mine-to-gold.mp4"             --codec=h264 --audio-codec=aac --concurrency=2 --props='{"includeArchive":true}' "${common[@]}" 2>&1 | tee "$qa/render.log"
           /usr/bin/time -v -o "$qa/thumbnail-time.txt" "$cli" still src/index.ts FromMineToGold "$delivery/thumbnail.jpg"             --frame=1755 --image-format=jpeg --props='{"poster":true}' "${common[@]}" 2>&1 | tee "$qa/thumbnail.log"
       - name: Validate streams and create visual QA
         run: |
@@ -122,7 +131,7 @@ jobs:
           python3 ../.github/scripts/check-gold-render.py "$delivery" "$GITHUB_RUN_ID"
           cp src/gold/{script,storyboard,asset-credits}.md "$delivery/"
           mv "$delivery"/{ffprobe.json,voice-timing.md,render-time.txt} "$qa/"
-          frames='eq(n,24)+eq(n,95)+eq(n,167)+eq(n,311)+eq(n,391)+eq(n,548)+eq(n,626)+eq(n,769)+eq(n,875)+eq(n,1020)+eq(n,1115)+eq(n,1255)+eq(n,1365)+eq(n,1488)+eq(n,1556)+eq(n,1678)+eq(n,1732)+eq(n,1770)'
+          frames='eq(n,24)+eq(n,95)+eq(n,167)+eq(n,311)+eq(n,422)+eq(n,548)+eq(n,626)+eq(n,769)+eq(n,875)+eq(n,1020)+eq(n,1115)+eq(n,1255)+eq(n,1365)+eq(n,1488)+eq(n,1556)+eq(n,1678)+eq(n,1732)+eq(n,1770)'
           ffmpeg -hide_banner -loglevel error -i "$delivery/from-mine-to-gold.mp4"             -vf "select='$frames',scale=256:144,tile=3x6" -frames:v 1 -q:v 3 "$qa/contact.jpg"
           python3 - "$qa/contact.jpg" <<'PY'
           import base64

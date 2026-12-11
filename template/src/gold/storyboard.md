@@ -3,14 +3,18 @@
 | Rentang | Gambar dan gerak | Audio |
 | --- | --- | --- |
 | 00:00–00:04 | Makro urat batu, sapuan match cut ke logam dan cincin. Penanda visual ilustratif. | Pertanyaan pembuka, bentur batu dan denting |
-| 00:04–00:12 | Teras tambang saat fajar, jalur angkut dan debu. Dorong kamera menuju truk. | Deru mesin dan getar rendah |
-| 00:12–00:20 | Rahang baja dan serpihan bergerak. Kamera masuk ke material yang makin halus. | Hantaman dan gerus batu |
+| 00:04–00:12 | Arsip satelit Grasberg, kemudian tambang ilustratif dengan penyempitan ke jalur angkut dan debu. | Deru mesin dan getar rendah |
+| 00:12–00:20 | Rahang baja dan serpihan, arsip mesin penumbuk kuarsa, lalu ilustrasi penampang rol yang mengecilkan material. | Hantaman dan gerus batu |
 | 00:20–00:28 | Bak konsentrasi, arus melingkar, pembesaran butir. | Gemericik dan gesek mineral |
 | 00:28–00:36 | Mulut tungku, penuangan doré, percikan dan pijar. | Deru tungku dan desir panas |
 | 00:36–00:44 | Kilang, tangan bersarung dan jejak pantulan. | Dengung pabrik dan ketukan inspeksi |
-| 00:44–00:51 | Cetakan gelap, lelehan, lalu sorot pada batangan. | Desir tuang dan denting alat |
+| 00:44–00:51 | Simulasi lelehan memenuhi cetakan dan mendingin, lalu potongan makro batangan. | Desir tuang dan denting alat |
 | 00:51–00:57 | Detail cincin di depan roda poles, percikan kecil. | Dengung roda dan gesekan poles |
 | 00:57–01:00 | Batangan, cincin, rantai, dan Layak Punya. | Denting akhir dan ekor ambience |
+
+## Teknik visual
+
+Penyisiran katalog shot mengarahkan pemilihan gerak kamera dari prinsip PageCam dan Multiplane, perpindahan material dari Invisible Cut dan Light Leak, serta partikel dan perubahan bentuk dari Fracture dan Impact Burst. Layer latar, gerak depan, dan kedalaman ditangani Remotion. Penampang rol dan pengisian cetakan dianimasikan secara prosedural.
 
 ## Judul YouTube
 
@@ -20,7 +24,7 @@ Dari Batuan Jadi Emas | Proses di Tambang, Kilang, dan Bengkel
 
 Dalam 60 detik, ikuti perjalanan bijih emas dari tambang terbuka, penghancuran, dan pemisahan hingga peleburan, pemurnian, dan pencetakan. Lihat juga jalur pengerjaan emas menjadi perhiasan.
 
-Alur ini mewakili salah satu jalur industri. Metode pengolahan bergantung pada sifat bijih. Visual proses adalah ilustrasi, dengan narasi sintetis bahasa Indonesia. Produksi Layak Punya.
+Alur ini mewakili salah satu jalur industri. Metode pengolahan bergantung pada sifat bijih. Visual proses menggabungkan ilustrasi dengan kutipan arsip Grasberg dan mesin penumbuk kuarsa yang diberi label. Narasi sintetis menggunakan bahasa Indonesia. Produksi Layak Punya.
 
 ## Alternatif hook
 

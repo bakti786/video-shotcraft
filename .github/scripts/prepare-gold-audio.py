@@ -8,15 +8,11 @@ import tempfile
 import wave
 from pathlib import Path
 
-from piper import PiperVoice
-
-
 rate = 24000
 length = 60 * rate
 cues = json.loads(Path('src/gold/cues.json').read_text())
 gold = Path('public/gold')
-output = Path(sys.argv[2])
-voice = PiperVoice.load(sys.argv[1])
+output = Path(sys.argv[1])
 speech = array.array('h', [0]) * length
 speaking = bytearray(length)
 measurements = []
@@ -32,8 +28,10 @@ def stamp(second):
 with tempfile.TemporaryDirectory() as directory:
     temporary = Path(directory) / 'cue.wav'
     for i, (start, end, line) in enumerate(cues, 1):
-        with wave.open(str(temporary), 'wb') as handle:
-            voice.synthesize_wav(line, handle)
+        subprocess.run([
+            'espeak-ng', '-v', 'id', '-s', '165', '-p', '38',
+            '-w', str(temporary), line.replace('doré', 'dore'),
+        ], check=True)
         with wave.open(str(temporary), 'rb') as handle:
             seconds = handle.getnframes() / handle.getframerate()
         tempo = max(1, seconds / (end - start - 0.055))
