@@ -1,0 +1,111 @@
+name: Native Remotion sandbox smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: template
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install template from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify browser sandbox and prepare native renderer
+        run: |
+          mkdir -p ../output/native
+          chrome=$(command -v google-chrome)
+          command -v ffprobe /usr/bin/time
+          "$chrome" --version
+          cat > "$RUNNER_TEMP/remotion-sandboxed-chrome" <<'BASH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          # Keep Chrome sandboxing and site isolation enabled.
+          args=()
+          for arg in "$@"; do
+            case "$arg" in
+              --no-sandbox|--disable-setuid-sandbox|--disable-gpu-sandbox|--enable-unsafe-webgpu|--single-process|--no-zygote|--allow-running-insecure-content|--disable-site-isolation-trials|--disable-features=*)
+                continue ;;
+              *) args+=("$arg") ;;
+            esac
+          done
+          exec "$(command -v google-chrome)" "${args[@]}"
+          BASH
+          chmod 700 "$RUNNER_TEMP/remotion-sandboxed-chrome"
+          profile=$(mktemp -d)
+          trap 'rm -rf -- "$profile"' EXIT
+          timeout 30 "$RUNNER_TEMP/remotion-sandboxed-chrome" --headless=new --no-first-run --no-proxy-server \
+            --user-data-dir="$profile" --dump-dom chrome://sandbox \
+            > ../output/native/sandbox.html 2> ../output/native/sandbox.stderr
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          html = Path('../output/native/sandbox.html').read_text()
+          result = re.sub(r'<[^>]+>', ' ', html)
+          if not re.search(r'Seccomp-BPF sandbox\s+Yes\b', result, re.I):
+              raise SystemExit('Chrome did not report an active Seccomp-BPF sandbox')
+          if not re.search(r'(?:PID namespaces|SUID sandbox)\s+Yes\b', result, re.I):
+              raise SystemExit('Chrome did not report an active namespace or SUID sandbox')
+          PY
+      - name: Render one frame and benchmark 300 frames
+        run: |
+          out=../output/native
+          cli=./node_modules/.bin/remotion
+          common=(--chrome-mode=chrome-for-testing --browser-executable="$RUNNER_TEMP/remotion-sandboxed-chrome" --gl=swiftshader)
+          {
+            node -v
+            npm -v
+            nproc
+            free -h
+            df -h /dev/shm .
+          } > "$out/runner.txt"
+          /usr/bin/time -v -o "$out/still-time.txt" \
+            "$cli" still src/index.ts AiflPromo "$out/template-frame.png" --frame=45 "${common[@]}" 2>&1 | tee "$out/still.log"
+          /usr/bin/time -v -o "$out/video-time.txt" \
+            "$cli" render src/index.ts AiflPromo "$out/shotcraft-native-10s.mp4" \
+            --frames=0-299 --codec=h264 --concurrency=1 "${common[@]}" 2>&1 | tee "$out/video.log"
+      - name: Verify native output
+        run: |
+          out=../output/native
+          ffprobe -v error -select_streams v:0 \
+            -show_entries stream=codec_name,width,height -of json \
+            "$out/template-frame.png" > "$out/still-ffprobe.json"
+          ffprobe -v error -select_streams v:0 \
+            -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames:format=duration,size \
+            -of json "$out/shotcraft-native-10s.mp4" > "$out/ffprobe.json"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          still = json.loads(Path('../output/native/still-ffprobe.json').read_text())['streams'][0]
+          if still != {'codec_name': 'png', 'width': 1920, 'height': 1080}:
+              raise SystemExit(f'Unexpected still stream: {still}')
+          data = json.loads(Path('../output/native/ffprobe.json').read_text())
+          video = data['streams'][0]
+          for key, value in {'width': 1920, 'height': 1080, 'r_frame_rate': '30/1',
+                             'codec_name': 'h264', 'nb_frames': '300'}.items():
+              if video.get(key) != value:
+                  raise SystemExit(f'{key}: expected {value}, got {video.get(key)}')
+          if abs(float(data['format']['duration']) - 10) > 1 / 30:
+              raise SystemExit(f'Unexpected duration: {data["format"]["duration"]}')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: shotcraft-native-smoke
+          path: output/native/
+          if-no-files-found: warn
+          retention-days: 3
