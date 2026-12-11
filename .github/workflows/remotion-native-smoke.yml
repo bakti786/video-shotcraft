@@ -72,9 +72,10 @@ jobs:
           } > "$out/runner.txt"
           /usr/bin/time -v -o "$out/still-time.txt" \
             "$cli" still src/index.ts AiflPromo "$out/template-frame.png" --frame=45 "${common[@]}" 2>&1 | tee "$out/still.log"
+          # Keep the 10-second visual smoke test independent of audio encoder padding.
           /usr/bin/time -v -o "$out/video-time.txt" \
             "$cli" render src/index.ts AiflPromo "$out/shotcraft-native-10s.mp4" \
-            --frames=0-299 --codec=h264 --concurrency=1 "${common[@]}" 2>&1 | tee "$out/video.log"
+            --frames=0-299 --codec=h264 --muted --concurrency=1 "${common[@]}" 2>&1 | tee "$out/video.log"
       - name: Verify native output
         run: |
           out=../output/native
@@ -99,7 +100,7 @@ jobs:
                   raise SystemExit(f'{key}: expected {value}, got {video.get(key)}')
           if 'mp4' not in data['format']['format_name'].split(','):
               raise SystemExit(f'Unexpected format: {data["format"]["format_name"]}')
-          if abs(float(data['format']['duration']) - 10) > 1 / 30:
+          if float(data['format']['duration']) != 10:
               raise SystemExit(f'Unexpected duration: {data["format"]["duration"]}')
           PY
           cat "$out/still-ffprobe.json" "$out/ffprobe.json"
