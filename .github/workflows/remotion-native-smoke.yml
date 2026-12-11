@@ -23,11 +23,18 @@ jobs:
           node-version: '22'
       - name: Install template from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Ensure FFprobe is available
+        run: |
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffprobe -version
       - name: Verify browser sandbox and prepare native renderer
         run: |
           mkdir -p ../output/native
           chrome=$(command -v google-chrome)
-          command -v ffprobe /usr/bin/time
+          test -x /usr/bin/time
           "$chrome" --version
           cat > "$RUNNER_TEMP/remotion-sandboxed-chrome" <<'BASH'
           #!/usr/bin/env bash
@@ -41,25 +48,16 @@ jobs:
               *) args+=("$arg") ;;
             esac
           done
-          exec "$(command -v google-chrome)" "${args[@]}"
+          exec node "$GITHUB_WORKSPACE/.github/scripts/remotion-sandbox-check.mjs" \
+            "$GITHUB_WORKSPACE/output/native" "$(command -v google-chrome)" \
+            --site-per-process "${args[@]}"
           BASH
           chmod 700 "$RUNNER_TEMP/remotion-sandboxed-chrome"
           profile=$(mktemp -d)
           trap 'rm -rf -- "$profile"' EXIT
-          timeout 30 "$RUNNER_TEMP/remotion-sandboxed-chrome" --headless=new --no-first-run --no-proxy-server \
-            --user-data-dir="$profile" --dump-dom chrome://sandbox \
-            > ../output/native/sandbox.html 2> ../output/native/sandbox.stderr
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
-
-          html = Path('../output/native/sandbox.html').read_text()
-          result = re.sub(r'<[^>]+>', ' ', html)
-          if not re.search(r'Seccomp-BPF sandbox\s+Yes\b', result, re.I):
-              raise SystemExit('Chrome did not report an active Seccomp-BPF sandbox')
-          if not re.search(r'(?:PID namespaces|SUID sandbox)\s+Yes\b', result, re.I):
-              raise SystemExit('Chrome did not report an active namespace or SUID sandbox')
-          PY
+          SANDBOX_PREFLIGHT=1 "$RUNNER_TEMP/remotion-sandboxed-chrome" \
+            --headless=new --no-first-run --no-proxy-server --remote-debugging-port=0 \
+            --user-data-dir="$profile" about:blank 2>&1 | tee ../output/native/sandbox.stderr
       - name: Render one frame and benchmark 300 frames
         run: |
           out=../output/native
@@ -74,9 +72,10 @@ jobs:
           } > "$out/runner.txt"
           /usr/bin/time -v -o "$out/still-time.txt" \
             "$cli" still src/index.ts AiflPromo "$out/template-frame.png" --frame=45 "${common[@]}" 2>&1 | tee "$out/still.log"
+          # Keep the 10-second visual smoke test independent of audio encoder padding.
           /usr/bin/time -v -o "$out/video-time.txt" \
             "$cli" render src/index.ts AiflPromo "$out/shotcraft-native-10s.mp4" \
-            --frames=0-299 --codec=h264 --concurrency=1 "${common[@]}" 2>&1 | tee "$out/video.log"
+            --frames=0-299 --codec=h264 --muted --concurrency=1 "${common[@]}" 2>&1 | tee "$out/video.log"
       - name: Verify native output
         run: |
           out=../output/native
@@ -84,7 +83,7 @@ jobs:
             -show_entries stream=codec_name,width,height -of json \
             "$out/template-frame.png" > "$out/still-ffprobe.json"
           ffprobe -v error -select_streams v:0 \
-            -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames:format=duration,size \
+            -show_entries stream=codec_name,width,height,r_frame_rate,avg_frame_rate,nb_frames:format=format_name,duration,size \
             -of json "$out/shotcraft-native-10s.mp4" > "$out/ffprobe.json"
           python3 - <<'PY'
           import json
@@ -96,12 +95,19 @@ jobs:
           data = json.loads(Path('../output/native/ffprobe.json').read_text())
           video = data['streams'][0]
           for key, value in {'width': 1920, 'height': 1080, 'r_frame_rate': '30/1',
-                             'codec_name': 'h264', 'nb_frames': '300'}.items():
+                             'avg_frame_rate': '30/1', 'codec_name': 'h264', 'nb_frames': '300'}.items():
               if video.get(key) != value:
                   raise SystemExit(f'{key}: expected {value}, got {video.get(key)}')
-          if abs(float(data['format']['duration']) - 10) > 1 / 30:
+          if 'mp4' not in data['format']['format_name'].split(','):
+              raise SystemExit(f'Unexpected format: {data["format"]["format_name"]}')
+          if float(data['format']['duration']) != 10:
               raise SystemExit(f'Unexpected duration: {data["format"]["duration"]}')
           PY
+          cat "$out/still-ffprobe.json" "$out/ffprobe.json"
+          for render in still video; do
+            printf '\n%s render resource usage\n' "$render"
+            awk '/User time|System time|Percent of CPU|Elapsed|Maximum resident/' "$out/$render-time.txt"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
